@@ -4,9 +4,9 @@ import { ref, computed, watch, watchEffect } from 'vue'
 // 4일차 API 연동을 대비한 가상의 백엔드 데이터 배열 (v-for 및 :key 실습용)
 const weatherList = ref([
   { id: 'city_01', name: '서울', temp: 28, status: '맑음' },
-  { id: 'city_02', name: '수원', temp: 24, status: '비' },
+  { id: 'city_02', name: '대전', temp: 24, status: '비' },
   { id: 'city_03', name: '부산', temp: 26, status: '구름' },
-  { id: 'city_04', name: '대구', temp: 31, status: '맑음' },
+  { id: 'city_04', name: '인천', temp: 31, status: '맑음' },
   { id: 'city_05', name: '강릉', temp: 21, status: '흐림' },
   { id: 'city_06', name: '제주', temp: 27, status: '비' },
 ])
