@@ -1,4 +1,6 @@
 <script setup>
+import { useConfigStore } from '../../../stores/configStore'
+
 // [과제 요구사항 4] 선택된 도시 객체를 props 로 전달받아 표시
 const props = defineProps({
   city: { type: Object, required: true },
@@ -10,6 +12,9 @@ const emit = defineEmits(['select-card', 'click-detail'])
 
 const onSelect = () => emit('select-card', props.city)
 const onDetail = () => emit('click-detail', props.city)
+
+// [Pinia 과제 요구사항 3] 선택된 단위(섭씨/화씨)에 맞춰 기온 표시
+const configStore = useConfigStore()
 </script>
 
 <template>
@@ -19,7 +24,9 @@ const onDetail = () => emit('click-detail', props.city)
         <h3 class="card-name">{{ city.name }}</h3>
         <p class="card-status">{{ city.status }}</p>
       </div>
-      <p class="card-temp">{{ city.temp }}<span>°C</span></p>
+      <p class="card-temp">
+        {{ configStore.toDisplayTemp(city.temp) }}<span>{{ configStore.unitSuffix }}</span>
+      </p>
     </div>
 
     <div class="card-bottom">

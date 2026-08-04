@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useConfigStore } from '../stores/configStore'
 
 // [과제 요구사항 4] Router 동적 경로 매칭(:cityId)에 해당되는 값을 props 로 수신 (router props: true)
 const props = defineProps({
@@ -8,6 +9,9 @@ const props = defineProps({
 })
 
 const router = useRouter()
+
+// [Pinia 과제 요구사항 3] 상세 날씨의 기온 표시에 단위 설정 적용
+const configStore = useConfigStore()
 
 // [과제 요구사항 4] 도시 코드에 해당하는 Mock Data (지역별 상세 기상관측 정보, 임시 데이터)
 const cityDetailList = [
@@ -45,11 +49,15 @@ const goHome = () => {
       <section class="detail-grid">
         <div class="detail-tile">
           <p class="eyebrow">현재 기온</p>
-          <p class="detail-num">{{ city.temp }}°</p>
+          <p class="detail-num">
+            {{ configStore.toDisplayTemp(city.temp) }}{{ configStore.unitSuffix }}
+          </p>
         </div>
         <div class="detail-tile tint-mint">
           <p class="eyebrow">체감 온도</p>
-          <p class="detail-num">{{ city.feelsLike }}°</p>
+          <p class="detail-num">
+            {{ configStore.toDisplayTemp(city.feelsLike) }}{{ configStore.unitSuffix }}
+          </p>
         </div>
         <div class="detail-tile tint-sky">
           <p class="eyebrow">습도</p>

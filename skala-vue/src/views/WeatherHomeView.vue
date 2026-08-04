@@ -1,11 +1,15 @@
 <script setup>
 import { ref, computed, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
+import { useConfigStore } from '../stores/configStore'
 import BaseDashboardCard from '../components/exercise/weather/BaseDashboardCard.vue'
 import SearchBar from '../components/exercise/weather/SearchBar.vue'
 import WeatherCard from '../components/exercise/weather/WeatherCard.vue'
 
 const router = useRouter()
+
+// [Pinia 과제 요구사항 3] 메인 대시보드 요약 기온에 단위 설정 적용
+const configStore = useConfigStore()
 
 // [과제 요구사항 3] 모든 반응형 데이터는 이 페이지(WeatherParent 대체)가 유지
 const weatherList = ref([
@@ -111,11 +115,11 @@ const showDetail = (city) => {
         <p class="eyebrow">표시 중인 도시</p>
       </div>
       <div class="stat-tile tint-mint">
-        <p class="stat-num">{{ avgTemp }}°</p>
+        <p class="stat-num">{{ configStore.toDisplayTemp(avgTemp) }}{{ configStore.unitSuffix }}</p>
         <p class="eyebrow">평균 기온</p>
       </div>
       <div class="stat-tile tint-sky">
-        <p class="stat-num">{{ maxTemp }}°</p>
+        <p class="stat-num">{{ configStore.toDisplayTemp(maxTemp) }}{{ configStore.unitSuffix }}</p>
         <p class="eyebrow">최고 기온</p>
       </div>
     </section>
