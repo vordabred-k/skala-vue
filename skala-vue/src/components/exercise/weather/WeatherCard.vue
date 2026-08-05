@@ -1,5 +1,6 @@
 <script setup>
 import { useConfigStore } from '../../../stores/configStore'
+import WeatherIcon from './WeatherIcon.vue'
 
 // [과제 요구사항 4] 선택된 도시 객체를 props 로 전달받아 표시
 const props = defineProps({
@@ -30,8 +31,14 @@ const configStore = useConfigStore()
     </div>
 
     <div class="card-bottom">
-      <span v-if="city.temp >= 25" class="badge hot">🔥 더움 (25도 이상)</span>
-      <span v-else class="badge cool">❄️ 선선함 (25도 미만)</span>
+      <span v-if="city.temp >= 25" class="badge hot">
+        <WeatherIcon type="heatwave" :size="14" />
+        더움 (25도 이상)
+      </span>
+      <span v-else class="badge cool">
+        <WeatherIcon type="cool" :size="14" />
+        선선함 (25도 미만)
+      </span>
       <button class="btn-detail" @click.stop="onDetail">상세보기</button>
     </div>
   </article>
@@ -104,6 +111,9 @@ const configStore = useConfigStore()
 }
 
 .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 5px 10px;
   border-radius: 4px;
   font-size: 12px;

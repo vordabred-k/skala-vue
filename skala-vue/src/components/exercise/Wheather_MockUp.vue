@@ -1,6 +1,108 @@
 <script setup>
 import { ref, computed } from 'vue'
 
+// 히어로 영역에 표시할 단일 지역의 실시간 날씨 정보 (배경/그래프가 이 값을 기준으로 바뀜)
+const weatherData = ref({
+  location: '금토동',
+  temp: 36,
+  condition: '화창', // '화창' | '흐림' | '비' | '눈' - 배경/아이콘 전환 기준값
+  tempMax: 36,
+  tempMin: 28,
+  feelsLike: 36,
+  alert: {
+    type: '폭염',
+    message: '폭염 경보가 발효 중입니다',
+  },
+  hourly: [
+    { time: '오후 3시', icon: 'sunny', temp: 36, rain: 0 },
+    { time: '오후 4시', icon: 'sunny', temp: 36, rain: 0 },
+    { time: '오후 5시', icon: 'cloudy', temp: 36, rain: 20 },
+    { time: '오후 6시', icon: 'cloudy', temp: 35, rain: 20 },
+    { time: '오후 7시', icon: 'cloudy', temp: 33, rain: 20 },
+  ],
+})
+
+// condition 값에 따라 히어로 배경 그라데이션을 결정 (그라데이션 값 자체는 CSS 변수로 :root 에 정의)
+const bgGradient = computed(() => {
+  const map = {
+    화창: 'var(--weather-sunny)',
+    흐림: 'var(--weather-cloudy)',
+    비: 'var(--weather-rainy)',
+    눈: 'var(--weather-snowy)',
+  }
+  return map[weatherData.value.condition] || map['화창']
+})
+
+// condition 값에 따라 그래프 선 색상도 함께 바뀌도록 지정 (화창=주황, 흐림=회색, 비/눈=파랑 계열)
+const lineColor = computed(() => {
+  const map = {
+    화창: '#FB8C00',
+    흐림: '#78909C',
+    비: '#2196F3',
+    눈: '#4FC3F7',
+  }
+  return map[weatherData.value.condition] || map['화창']
+})
+
+// 시간대별 예보 아이콘 문자열 -> 이모지 매핑
+const hourlyIconMap = {
+  sunny: '☀️',
+  cloudy: '☁️',
+  rainy: '🌧️',
+  snowy: '❄️',
+}
+
+// --- 시간대별 기온 그래프 (라이브러리 없이 순수 SVG로 그림) ---
+const chartWidth = 300
+const chartHeight = 120
+const chartPaddingX = 12
+const chartPaddingY = 14
+
+// 기온 차이가 작아도 선이 납작해 보이지 않도록 위아래로 5도씩 여유(padding)를 둔다
+const tempRange = computed(() => {
+  const temps = weatherData.value.hourly.map((item) => item.temp)
+  return {
+    max: Math.max(...temps) + 5,
+    min: Math.min(...temps) - 5,
+  }
+})
+
+// hourly 배열을 SVG 좌표(x, y)로 변환 - 선/점/영역 그래프가 모두 이 좌표를 재사용한다
+const hourlyPoints = computed(() => {
+  const list = weatherData.value.hourly
+  const { min, max } = tempRange.value
+  const range = max - min || 1
+  const usableWidth = chartWidth - chartPaddingX * 2
+  const usableHeight = chartHeight - chartPaddingY * 2
+
+  return list.map((item, index) => {
+    const ratioX = list.length === 1 ? 0.5 : index / (list.length - 1)
+    const ratioY = (item.temp - min) / range
+
+    return {
+      x: chartPaddingX + ratioX * usableWidth,
+      y: chartPaddingY + (1 - ratioY) * usableHeight,
+      temp: item.temp,
+      time: item.time,
+    }
+  })
+})
+
+// <polyline> 에 바로 넣을 수 있는 "x1,y1 x2,y2 ..." 좌표 문자열
+const linePoints = computed(() => hourlyPoints.value.map((p) => `${p.x},${p.y}`).join(' '))
+
+// 선 아래를 채우는 영역 그래프용 좌표 (선 좌표 + 바닥 두 점을 이어서 닫힌 도형을 만든다)
+const areaPoints = computed(() => {
+  const points = hourlyPoints.value
+  if (points.length === 0) return ''
+
+  const first = points[0]
+  const last = points[points.length - 1]
+  const linePart = points.map((p) => `${p.x},${p.y}`).join(' ')
+
+  return `${first.x},${chartHeight} ${linePart} ${last.x},${chartHeight}`
+})
+
 // 4일차 API 연동을 대비한 가상의 백엔드 데이터 배열 (v-for 및 :key 실습용)
 const weatherList = ref([
   { id: 'city_01', name: '서울', temp: 28, status: '맑음' },
@@ -72,18 +174,64 @@ const resetSearch = () => {
 
 <template>
   <div class="dashboard-wrapper">
-    <!-- 상단 소개 -->
-    <header class="hero">
-      <p class="eyebrow">weather mockup / vue 3</p>
-      <div class="hero-row">
-        <h1 class="hero-title">
-          지역별 날씨를<br />
-          한 화면에서 확인하세요
-        </h1>
-        <p class="hero-desc">
-          도시 이름을 검색하거나 카드를 눌러 상세 정보를 확인할 수 있습니다.
-          기온 25도를 기준으로 더움과 선선함을 자동으로 구분해 표시합니다.
-        </p>
+    <!-- 히어로: 오늘의 날씨 (condition 값에 따라 배경/그래프 색이 함께 바뀜) -->
+    <header class="hero" :style="{ background: bgGradient }">
+      <div class="hero-top">
+        <p class="eyebrow hero-eyebrow">오늘의 날씨</p>
+        <p class="hero-location">📍 {{ weatherData.location }}</p>
+      </div>
+
+      <div v-if="weatherData.alert" class="alert-banner">
+        <span class="alert-type">{{ weatherData.alert.type }}</span>
+        <span class="alert-message">{{ weatherData.alert.message }}</span>
+      </div>
+
+      <div class="hero-main">
+        <p class="hero-temp">{{ weatherData.temp }}<span>°</span></p>
+        <div class="hero-sub">
+          <p class="hero-condition">{{ weatherData.condition }}</p>
+          <p class="hero-minmax">최고 {{ weatherData.tempMax }}° · 최저 {{ weatherData.tempMin }}°</p>
+          <p class="hero-feels">체감 {{ weatherData.feelsLike }}°</p>
+        </div>
+      </div>
+
+      <!-- 시간대별 기온 변화 그래프 (영역 채우기 + 선 + 점, 순수 SVG) -->
+      <div class="hourly-chart">
+        <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="hourlyAreaFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" :stop-color="lineColor" stop-opacity="0.3" />
+              <stop offset="100%" :stop-color="lineColor" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <polygon :points="areaPoints" fill="url(#hourlyAreaFill)" />
+          <polyline
+            :points="linePoints"
+            fill="none"
+            :stroke="lineColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle
+            v-for="(point, index) in hourlyPoints"
+            :key="index"
+            :cx="point.x"
+            :cy="point.y"
+            r="4"
+            :fill="lineColor"
+          />
+        </svg>
+      </div>
+
+      <!-- 시간대별 예보 카드 리스트 -->
+      <div class="hourly-list">
+        <div class="hourly-item" v-for="(hour, index) in weatherData.hourly" :key="index">
+          <p class="hourly-time">{{ hour.time }}</p>
+          <p class="hourly-icon">{{ hourlyIconMap[hour.icon] ?? '☀️' }}</p>
+          <p class="hourly-temp">{{ hour.temp }}°</p>
+          <p class="hourly-rain" v-if="hour.rain > 0">💧{{ hour.rain }}%</p>
+        </div>
       </div>
     </header>
 
@@ -176,6 +324,14 @@ const resetSearch = () => {
 </template>
 
 <style scoped>
+/* 날씨별 배경 그라데이션 (condition 값과 매칭되는 CSS 변수) */
+:root {
+  --weather-sunny: linear-gradient(180deg, #4fc3f7, #2196f3);
+  --weather-cloudy: linear-gradient(180deg, #90a4ae, #607d8b);
+  --weather-rainy: linear-gradient(180deg, #37474f, #263238);
+  --weather-snowy: linear-gradient(180deg, #81d4fa, #4fc3f7);
+}
+
 .dashboard-wrapper {
   max-width: 1080px;
   margin: 0 auto;
@@ -197,36 +353,144 @@ const resetSearch = () => {
   color: #999999;
 }
 
-/* 상단 소개 */
+/* 히어로: 오늘의 날씨 (condition 에 따라 배경이 바뀐다) */
 .hero {
-  padding-bottom: 40px;
-  border-bottom: 1px solid #ebebeb;
+  padding: 32px 28px;
+  border-radius: 16px;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition: background 0.3s ease;
 }
 
-.hero-row {
+.hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hero-eyebrow {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.hero-location {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.alert-type {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.alert-message {
+  font-size: 13px;
+}
+
+.hero-main {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-  gap: 40px;
-  margin-top: 20px;
+  gap: 20px;
+  margin-top: 28px;
 }
 
-.hero-title {
+.hero-temp {
   margin: 0;
-  font-size: 44px;
+  font-size: 88px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.hero-temp span {
+  font-size: 40px;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  vertical-align: super;
 }
 
-.hero-desc {
-  max-width: 320px;
+.hero-sub {
+  padding-bottom: 10px;
+}
+
+.hero-condition {
   margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid #ebebeb;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.hero-minmax,
+.hero-feels {
+  margin: 6px 0 0;
   font-size: 14px;
-  line-height: 1.6;
-  color: #666666;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.hourly-chart {
+  margin-top: 28px;
+}
+
+.hourly-chart svg {
+  width: 100%;
+  height: 120px;
+  display: block;
+}
+
+.hourly-list {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.hourly-item {
+  flex: 1;
+  min-width: 76px;
+  padding: 14px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  text-align: center;
+}
+
+.hourly-time {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.hourly-icon {
+  margin: 8px 0;
+  font-size: 22px;
+}
+
+.hourly-temp {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.hourly-rain {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #bbdefb;
 }
 
 /* 검색 영역 */
@@ -522,18 +786,18 @@ const resetSearch = () => {
     padding: 32px 16px 48px;
   }
 
-  .hero-title {
-    font-size: 32px;
+  .hero {
+    padding: 24px 20px;
   }
 
-  .hero-row {
+  .hero-temp {
+    font-size: 60px;
+  }
+
+  .hero-main {
     flex-direction: column;
     align-items: flex-start;
-    gap: 20px;
-  }
-
-  .hero-desc {
-    max-width: none;
+    gap: 8px;
   }
 
   .stats {

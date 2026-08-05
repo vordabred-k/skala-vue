@@ -1,7 +1,9 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useConfigStore } from '../stores/configStore'
+import { useWeatherStore } from '../stores/weatherStore'
+import WeatherIcon from '../components/exercise/weather/WeatherIcon.vue'
 
 // [과제 요구사항 4] Router 동적 경로 매칭(:cityId)에 해당되는 값을 props 로 수신 (router props: true)
 const props = defineProps({
@@ -13,22 +15,27 @@ const router = useRouter()
 // [Pinia 과제 요구사항 3] 상세 날씨의 기온 표시에 단위 설정 적용
 const configStore = useConfigStore()
 
-// [과제 요구사항 4] 도시 코드에 해당하는 Mock Data (지역별 상세 기상관측 정보, 임시 데이터)
-const cityDetailList = [
-  { id: 'city_01', name: '서울', temp: 28, status: '맑음', humidity: 55, windSpeed: 2.1, feelsLike: 29 },
-  { id: 'city_02', name: '대전', temp: 24, status: '비', humidity: 82, windSpeed: 3.4, feelsLike: 23 },
-  { id: 'city_03', name: '부산', temp: 26, status: '구름', humidity: 68, windSpeed: 4.2, feelsLike: 27 },
-  { id: 'city_04', name: '인천', temp: 31, status: '맑음', humidity: 48, windSpeed: 1.8, feelsLike: 33 },
-  { id: 'city_05', name: '강릉', temp: 21, status: '흐림', humidity: 71, windSpeed: 5.0, feelsLike: 20 },
-  { id: 'city_06', name: '제주', temp: 27, status: '비', humidity: 85, windSpeed: 6.3, feelsLike: 28 },
-]
+// [요구사항 4] 실시간 데이터로 전환 - 자체 하드코딩 목업 대신 weatherStore(OpenWeatherMap 연동)를 사용.
+// 홈 화면을 거치지 않고 이 페이지로 바로 들어온 경우를 대비해 필요하면 직접 로딩한다.
+const weatherStore = useWeatherStore()
 
-const city = ref(null)
-
-// [과제 요구사항 4] Mount 시점에 cityId 를 기반으로 Mock Data 에서 도시 객체 선택
 onMounted(() => {
-  city.value = cityDetailList.find((item) => item.id === props.cityId) ?? null
+  if (weatherStore.weatherList.length === 0) {
+    weatherStore.loadAllCities()
+  }
 })
+
+const city = computed(() => weatherStore.weatherList.find((item) => item.id === props.cityId) ?? null)
+
+// [요구사항] 배경이 메인 대시보드와 동일한 (시간대 x 이 도시의 날씨) 그라데이션이 되도록,
+// 홈 화면을 거치지 않고 URL로 바로 들어온 경우에도 이 도시를 store의 "선택된 지역"으로 반영한다.
+watch(
+  city,
+  (value) => {
+    if (value) weatherStore.selectCity(value)
+  },
+  { immediate: true },
+)
 
 const goHome = () => {
   router.push('/')
@@ -36,58 +43,74 @@ const goHome = () => {
 </script>
 
 <template>
-  <div class="detail-wrapper">
-    <template v-if="city">
-      <header class="detail-hero">
-        <p class="eyebrow">weather detail · {{ city.id }}</p>
-        <h1 class="detail-title">{{ city.name }} 상세 기상관측 정보</h1>
-        <p class="detail-desc">
-          현재 날씨 상태: <strong>{{ city.status }}</strong>
-        </p>
-      </header>
+  <div class="detail-wrapper" :style="{ background: weatherStore.bgGradient }">
+    <div class="detail-content">
+      <el-skeleton v-if="weatherStore.citiesLoading" class="detail-skeleton" :rows="6" animated />
 
-      <section class="detail-grid">
-        <div class="detail-tile">
-          <p class="eyebrow">현재 기온</p>
-          <p class="detail-num">
-            {{ configStore.toDisplayTemp(city.temp) }}{{ configStore.unitSuffix }}
+      <el-alert
+        v-else-if="weatherStore.citiesError"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="weatherStore.citiesError"
+      />
+
+      <template v-else-if="city">
+        <header class="detail-hero">
+          <p class="eyebrow">weather detail · {{ city.id }}</p>
+          <h1 class="detail-title">
+            <WeatherIcon :type="city.icon" :size="30" />
+            {{ city.name }} 상세 기상관측 정보
+          </h1>
+          <p class="detail-desc">
+            현재 날씨 상태: <strong>{{ city.status }}</strong>
           </p>
-        </div>
-        <div class="detail-tile tint-mint">
-          <p class="eyebrow">체감 온도</p>
-          <p class="detail-num">
-            {{ configStore.toDisplayTemp(city.feelsLike) }}{{ configStore.unitSuffix }}
-          </p>
-        </div>
-        <div class="detail-tile tint-sky">
-          <p class="eyebrow">습도</p>
-          <p class="detail-num">{{ city.humidity }}%</p>
-        </div>
-        <div class="detail-tile">
-          <p class="eyebrow">풍속</p>
-          <p class="detail-num">{{ city.windSpeed }}<span>m/s</span></p>
-        </div>
-      </section>
-    </template>
+        </header>
 
-    <template v-else>
-      <div class="empty-box">
-        <p class="empty-title">'{{ cityId }}' 에 해당하는 도시 정보를 찾을 수 없습니다.</p>
-        <p class="empty-desc">주소가 올바른지 확인하거나 메인 대시보드에서 다시 선택해 주세요.</p>
-      </div>
-    </template>
+        <section class="detail-grid">
+          <div class="detail-tile">
+            <p class="eyebrow">현재 기온</p>
+            <p class="detail-num">
+              {{ configStore.toDisplayTemp(city.temp) }}{{ configStore.unitSuffix }}
+            </p>
+          </div>
+          <div class="detail-tile tint-mint">
+            <p class="eyebrow">체감 온도</p>
+            <p class="detail-num">
+              {{ configStore.toDisplayTemp(city.feelsLike) }}{{ configStore.unitSuffix }}
+            </p>
+          </div>
+          <div class="detail-tile tint-sky">
+            <p class="eyebrow">습도</p>
+            <p class="detail-num">{{ city.humidity }}%</p>
+          </div>
+          <div class="detail-tile">
+            <p class="eyebrow">풍속</p>
+            <p class="detail-num">{{ city.windSpeed }}<span>m/s</span></p>
+          </div>
+        </section>
+      </template>
 
-    <button class="btn-dark" @click="goHome">메인 대시보드로 돌아가기</button>
+      <template v-else>
+        <div class="empty-box">
+          <p class="empty-title">'{{ cityId }}' 에 해당하는 도시 정보를 찾을 수 없습니다.</p>
+          <p class="empty-desc">주소가 올바른지 확인하거나 메인 대시보드에서 다시 선택해 주세요.</p>
+        </div>
+      </template>
+
+      <button class="btn-dark" @click="goHome">메인 대시보드로 돌아가기</button>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* [요구사항] 메인 대시보드(.dashboard-wrapper)와 동일한 배경/여백 처리 - main-content의
+   좌우 padding(20px)을 음수 마진으로 상쇄해 배경을 뷰포트 폭 전체로 채운다 */
 .detail-wrapper {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 48px 24px 64px;
-  background: #ffffff;
-  color: #0a0a0a;
+  margin-left: -20px;
+  margin-right: -20px;
+  padding: 48px max(24px, calc(50% - 460px)) 64px;
+  color: #ffffff;
   font-family:
     'Pretendard',
     'Inter',
@@ -95,6 +118,17 @@ const goHome = () => {
     BlinkMacSystemFont,
     sans-serif;
   text-align: left;
+  transition: background 0.3s ease;
+}
+
+.detail-content {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* el-skeleton 기본 회색 뼈대는 어두운 글래스 배경 위에서 잘 안 보여 반투명 흰색으로 덮어쓴다 */
+.detail-skeleton :deep(.el-skeleton__item) {
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .eyebrow {
@@ -104,15 +138,18 @@ const goHome = () => {
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #999999;
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .detail-hero {
   padding-bottom: 28px;
-  border-bottom: 1px solid #ebebeb;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .detail-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 12px 0 0;
   font-size: 34px;
   font-weight: 600;
@@ -122,11 +159,11 @@ const goHome = () => {
 .detail-desc {
   margin: 12px 0 0;
   font-size: 14px;
-  color: #666666;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .detail-desc strong {
-  color: #0a0a0a;
+  color: #ffffff;
 }
 
 .detail-grid {
@@ -136,20 +173,24 @@ const goHome = () => {
   margin-top: 24px;
 }
 
+/* WeatherHomeView의 .stat-tile과 동일한 반투명 글래스 톤 */
 .detail-tile {
   padding: 24px;
-  border: 1px solid #ebebeb;
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .tint-mint {
-  background: #e6f8f9;
-  border-color: #e6f8f9;
+  background: rgba(110, 231, 219, 0.18);
+  border-color: rgba(110, 231, 219, 0.3);
 }
 
 .tint-sky {
-  background: #eef3fb;
-  border-color: #eef3fb;
+  background: rgba(147, 197, 253, 0.18);
+  border-color: rgba(147, 197, 253, 0.3);
 }
 
 .detail-num {
@@ -157,19 +198,20 @@ const goHome = () => {
   font-size: 28px;
   font-weight: 600;
   letter-spacing: -0.03em;
+  color: #ffffff;
 }
 
 .detail-num span {
   font-size: 14px;
   font-weight: 400;
-  color: #999999;
+  color: rgba(255, 255, 255, 0.7);
   letter-spacing: 0;
 }
 
 .empty-box {
   margin-top: 24px;
   padding: 56px 24px;
-  border: 1px dashed #dcdcdc;
+  border: 1px dashed rgba(255, 255, 255, 0.3);
   border-radius: 4px;
   text-align: center;
 }
@@ -183,7 +225,7 @@ const goHome = () => {
 .empty-desc {
   margin: 8px 0 0;
   font-size: 13px;
-  color: #999999;
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .btn-dark {
@@ -191,16 +233,17 @@ const goHome = () => {
   padding: 13px 24px;
   border: none;
   border-radius: 4px;
-  background: #010120;
+  background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
   font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   font-size: 12px;
   letter-spacing: 0.06em;
   cursor: pointer;
+  transition: background 0.15s ease;
 }
 
 .btn-dark:hover {
-  background: #2b2b45;
+  background: rgba(255, 255, 255, 0.32);
 }
 
 @media (max-width: 720px) {

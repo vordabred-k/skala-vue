@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUpdated, onUnmounted } from vue
+import { ref, onMounted, onUpdated, onUnmounted } from 'vue'
 const count = ref(0)
 let timerId = null
 console.log('1. [setup] 컴포넌트가 메모리에 생성되었습니다. (DOM에 붙기 전)')
